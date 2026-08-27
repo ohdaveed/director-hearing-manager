@@ -10,4 +10,12 @@
 # not blocked; --no-fail-on-server-error means a GitGuardian outage warns rather
 # than blocking every push. A real detection still exits non-zero.
 command -v ggshield >/dev/null 2>&1 || exit 0
-exec ggshield secret scan pre-push --no-fail-on-server-error "$@"
+
+# --no-fail-on-server-error was added in ggshield 1.50.2. Older versions
+# reject unknown options, so skip the scan rather than turning every push into
+# a failure for contributors with an older machine-global installation.
+if ggshield secret scan pre-push --help 2>&1 | grep -q -- '--no-fail-on-server-error'; then
+  exec ggshield secret scan pre-push --no-fail-on-server-error "$@"
+fi
+printf '%s\n' 'ggshield is too old for the non-blocking server-error option; skipping secret scan.' >&2
+exit 0
