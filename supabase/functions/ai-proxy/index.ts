@@ -30,14 +30,17 @@ Deno.serve(async (req) => {
   if (!authHeader.startsWith("Bearer ")) {
     return json({ error: "Missing bearer token" }, 401);
   }
+  // Validate the caller's JWT explicitly. This uses only SUPABASE_URL and
+  // SUPABASE_SERVICE_ROLE_KEY — the two variables every other function in this repo
+  // already relies on — rather than SUPABASE_ANON_KEY, which nothing here uses and
+  // whose absence would silently 401 every AI request.
   const {
     data: { user },
     error: authError,
   } = await createClient(
     Deno.env.get("SUPABASE_URL") ?? "",
-    Deno.env.get("SUPABASE_ANON_KEY") ?? "",
-    { global: { headers: { Authorization: authHeader } } },
-  ).auth.getUser();
+    Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "",
+  ).auth.getUser(authHeader.slice("Bearer ".length));
   if (authError || !user) return json({ error: "Unauthorized" }, 401);
 
   const apiKey = Deno.env.get("ANTHROPIC_API_KEY");

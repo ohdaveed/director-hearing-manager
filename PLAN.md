@@ -83,6 +83,29 @@ The `api.anthropic.com` and `dangerouslyAllowBrowser` counts are the load-bearin
 they hold regardless of whether a key happened to be set at build time, and show the
 browser can no longer reach Anthropic at all.
 
+**Whole-repo residual-key sweep** (not just `dist/`, and including `node_modules`, where
+the Vite transform cache lives): `sk-ant-api03-`, `sk-proj-` and `AIza` each match exactly
+one file — `PLAN.md` — and the match is the 14-character documentation prefix in this
+document, not a 108-character key. No copy of the leaked key remains anywhere on disk.
+
+**Edge Function verification.** `supabase/functions/**` is excluded from `tsc` (which
+includes only `src`) and from `vp lint`, so `ai-proxy` has no coverage from the project's
+own gates, and the unit tests mock the transport rather than exercising it. Deno is not
+installed and the Supabase CLI's `serve`/`deploy` both need Docker, so it was typechecked
+instead against a Deno-globals shim plus the real `@supabase/supabase-js` types
+(`tsc --strict`, clean). That validates the auth flow, the narrowing and the fetch call,
+but **not** live Deno runtime behaviour — the function is still unproven against a real
+request. Run `supabase functions serve ai-proxy` once Docker is available.
+
+Auth gating confirmed: `src/App.tsx:325` renders `LoginPage` when there is no user, so
+both `aiService` call sites (`importService.ts:27`, `DraftPacketAnalysisPage.tsx:45,68`)
+only ever run with a session — they will not 401 against the new JWT gate.
+
+The relay depends on exactly three variables: `SUPABASE_URL` and
+`SUPABASE_SERVICE_ROLE_KEY` (both already used by all five existing functions) and the
+new `ANTHROPIC_API_KEY` secret. It deliberately avoids `SUPABASE_ANON_KEY`, which nothing
+else in this repo reads and whose absence would have silently 401'd every AI request.
+
 **Known baseline (not introduced here):** `bun run build` runs `tsc && vp build`, so the
 pre-existing `useComplaintForm.ts` type error blocks the packaged build script. The
 bundle above was produced by invoking `vp build` directly. That type error is unrelated

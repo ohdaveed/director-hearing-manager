@@ -4,7 +4,13 @@ import tailwindcss from "@tailwindcss/vite";
 
 export default defineConfig({
   staged: {
-    "*.{ts,tsx}": ["vp lint --fix", "prettier --write"],
+    // `--no-error-on-unmatched-pattern`: a commit touching only ignored TypeScript
+    // (e.g. a `supabase/functions/**` Deno file) leaves oxlint with zero files to
+    // lint, which it otherwise reports as exit 1 and fails the commit.
+    "*.{ts,tsx}": [
+      "vp lint --fix --no-error-on-unmatched-pattern",
+      "prettier --write",
+    ],
     "*.{json,css,md}": "prettier --write",
   },
   lint: {
