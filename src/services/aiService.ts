@@ -1,16 +1,43 @@
-import Anthropic from "@anthropic-ai/sdk";
-import { SFHC_ARTICLE_11_CODES, isValidArticle11Code } from "@/utils/sfhcArticle11";
+import { supabase } from "@/lib/supabase";
+import {
+  SFHC_ARTICLE_11_CODES,
+  isValidArticle11Code,
+} from "@/utils/sfhcArticle11";
 import {
   getStandardsForViolationCode,
   buildStandardsPromptBlock,
 } from "@/utils/directorsRulesStandards";
 import type { ComplianceResult } from "@/types/compliance";
-import { aiViolationListSchema, complianceResultSchema } from "@/schemas/aiSchema";
+import {
+  aiViolationListSchema,
+  complianceResultSchema,
+} from "@/schemas/aiSchema";
 
-const anthropic = new Anthropic({
-  apiKey: import.meta.env.VITE_ANTHROPIC_API_KEY || "mock_key",
-  dangerouslyAllowBrowser: true,
-} as any);
+interface AnthropicTextBlock {
+  type: string;
+  text: string;
+}
+
+/**
+ * Calls Claude through the `ai-proxy` Edge Function.
+ *
+ * The provider key lives on the server. It must never be read here: Vite inlines
+ * `import.meta.env.VITE_*` at build time, so any key referenced in this file would
+ * be shipped to the browser in the bundle.
+ *
+ * The model is pinned server-side, so callers only supply the prompt and budget.
+ */
+async function callClaude(params: {
+  system: string;
+  messages: { role: "user" | "assistant"; content: string }[];
+  max_tokens: number;
+}): Promise<{ content: AnthropicTextBlock[] }> {
+  const { data, error } = await supabase.functions.invoke("ai-proxy", {
+    body: params,
+  });
+  if (error) throw error;
+  return data as { content: AnthropicTextBlock[] };
+}
 
 export const aiService = {
   async extractViolations(reportText: string) {
@@ -31,8 +58,7 @@ Return a JSON array of objects:
 [{ "code": "§ 581(b)(13)", "observation": "...", "correctiveAction": "..." }]
 `;
 
-    const response = await anthropic.messages.create({
-      model: "claude-3-haiku-20240307",
+    const response = await callClaude({
       max_tokens: 1000,
       system: systemPrompt,
       messages: [{ role: "user", content: reportText }],
@@ -50,7 +76,9 @@ Return a JSON array of objects:
           const parsedViolations = aiViolationListSchema.parse(rawViolations);
 
           // Filter for valid Article 11 codes only
-          const validViolations = parsedViolations.filter((v) => isValidArticle11Code(v.code));
+          const validViolations = parsedViolations.filter((v) =>
+            isValidArticle11Code(v.code),
+          );
 
           // Post-process to add standards
           return validViolations.map((v) => {
@@ -70,7 +98,10 @@ Return a JSON array of objects:
     return [];
   },
 
-  async analyzePacketCompliance(text: string, fileName: string): Promise<ComplianceResult> {
+  async analyzePacketCompliance(
+    text: string,
+    fileName: string,
+  ): Promise<ComplianceResult> {
     const systemPrompt = `
 You are an expert at analyzing Director Hearing Packets for compliance with SF Health Department Standard Operating Procedures.
 
@@ -116,8 +147,7 @@ Be thorough - check every required section and element.
 `;
 
     try {
-      const response = await anthropic.messages.create({
-        model: "claude-3-haiku-20240307",
+      const response = await callClaude({
         max_tokens: 2000,
         system: systemPrompt,
         messages: [
@@ -151,7 +181,10 @@ Be thorough - check every required section and element.
     };
   },
 
-  async generateCorrectedPacket(text: string, complianceResult: ComplianceResult): Promise<string> {
+  async generateCorrectedPacket(
+    text: string,
+    complianceResult: ComplianceResult,
+  ): Promise<string> {
     const systemPrompt = `
 You are an expert at editing Director Hearing Packets to ensure they comply with SF Health Department Standard Operating Procedures.
 
@@ -163,8 +196,7 @@ Do not include conversational preamble. Just the raw, corrected document text.
 `;
 
     try {
-      const response = await anthropic.messages.create({
-        model: "claude-3-haiku-20240307",
+      const response = await callClaude({
         max_tokens: 4000,
         system: systemPrompt,
         messages: [

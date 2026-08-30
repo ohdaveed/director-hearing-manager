@@ -151,7 +151,6 @@ Docs are local at `node_modules/vite-plus/docs` or online at https://viteplus.de
 - [ ] Run `vp install` after pulling remote changes and before getting started.
 - [ ] Run `vp check` and `vp test` to format, lint, type check and test changes.
 - [ ] Check if there are `vite.config.ts` tasks or `package.json` scripts necessary for validation, run via `vp run <script>`.
-- [ ] If setup, runtime, or package-manager behavior looks wrong, run `vp env doctor` and include its output when asking for help.
 
 <!--VITE PLUS END-->
 
@@ -225,9 +224,16 @@ We use a template-based injection system to populate your local `.env`:
 Runtime (Vite-prefixed, set in `.env`):
 
 - `VITE_SUPABASE_URL`: Supabase project URL.
-- `VITE_SUPABASE_ANON_KEY`: Supabase anonymous key.
-- `VITE_ANTHROPIC_API_KEY`: Primary LLM for AI services.
-- `VITE_OPENAI_API_KEY`: Fallback LLM for model selection logic.
+- `VITE_SUPABASE_ANON_KEY`: Supabase anonymous key (public by design; guarded by RLS).
+
+> **Never put an LLM provider key behind a `VITE_` prefix.** Vite inlines `VITE_*`
+> values into the bundle at build time, so such a key is shipped to every visitor.
+> `VITE_ANTHROPIC_API_KEY` and `VITE_OPENAI_API_KEY` were removed for this reason.
+
+Server-side (Supabase Edge Function secrets, never exposed to the browser):
+
+- `ANTHROPIC_API_KEY`: used by the `ai-proxy` Edge Function, which is the only path
+  from this app to Anthropic. Set with `supabase secrets set ANTHROPIC_API_KEY=…`.
 
 Local Tooling / Non-Vite:
 

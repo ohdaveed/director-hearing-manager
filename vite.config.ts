@@ -15,7 +15,17 @@ export default defineConfig({
     env: {
       builtin: true,
     },
-    ignorePatterns: [".agents/**", "dist/**", "coverage", "node_modules"],
+    // `supabase/functions/**` is Deno, not browser/Node: it uses `Deno.*` globals and
+    // `jsr:`/`npm:` specifiers that this project's TypeScript cannot resolve. Both
+    // `eslint.config.js` and `tsconfig.json` already exclude it; this keeps `vp lint`
+    // (which the pre-commit `staged` task runs) consistent with them.
+    ignorePatterns: [
+      ".agents/**",
+      "dist/**",
+      "coverage",
+      "node_modules",
+      "supabase/functions/**",
+    ],
     overrides: [
       {
         files: ["**/*.{ts,tsx}"],
