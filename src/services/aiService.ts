@@ -28,12 +28,13 @@ interface AnthropicTextBlock {
  * The model is pinned server-side, so callers only supply the prompt and budget.
  */
 async function callClaude(params: {
+  operation: "extractViolations" | "analyzePacketCompliance" | "generateCorrectedPacket";
   system: string;
   messages: { role: "user" | "assistant"; content: string }[];
   max_tokens: number;
 }): Promise<{ content: AnthropicTextBlock[] }> {
   const { data, error } = await supabase.functions.invoke("ai-proxy", {
-    body: params,
+    body: { ...params, operation: params.max_tokens === 1000 ? "extractViolations" : params.max_tokens === 2000 ? "analyzePacketCompliance" : "generateCorrectedPacket" },
   });
   if (error) throw error;
   return data as { content: AnthropicTextBlock[] };
