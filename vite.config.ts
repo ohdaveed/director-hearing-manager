@@ -30,7 +30,7 @@ export default defineConfig({
       "dist/**",
       "coverage",
       "node_modules",
-      "supabase/functions/**",
+      "supabase/functions-disabled/**",
     ],
     overrides: [
       {
