@@ -1,27 +1,30 @@
 import { describe, it, expect, vi } from "vite-plus/test";
 import { aiService } from "../aiService";
 
-// Mock Anthropic
-const { mockMessagesCreate } = vi.hoisted(() => ({
-  mockMessagesCreate: vi.fn(),
+// Mock the `ai-proxy` Edge Function transport. The provider key lives server-side,
+// so there is no Anthropic client in the browser bundle to mock.
+const { mockInvoke } = vi.hoisted(() => ({
+  mockInvoke: vi.fn(),
 }));
 
-vi.mock("@anthropic-ai/sdk", () => {
-  return {
-    default: class {
-      messages = {
-        create: mockMessagesCreate,
-      };
+vi.mock("@/lib/supabase", () => ({
+  supabase: {
+    functions: {
+      invoke: async (...args: unknown[]) => ({
+        data: await mockInvoke(...args),
+        error: null,
+      }),
     },
-  };
-});
+  },
+}));
 
 describe("aiService", () => {
   it("should extract violations from inspection report text", async () => {
-    const reportText = "INSPECTION REPORT\nFound rodent droppings. Citation: § 581(b)(13).";
+    const reportText =
+      "INSPECTION REPORT\nFound rodent droppings. Citation: § 581(b)(13).";
 
     // Setup mock response
-    mockMessagesCreate.mockResolvedValue({
+    mockInvoke.mockResolvedValue({
       id: "msg_123",
       type: "message",
       role: "assistant",
@@ -45,13 +48,15 @@ describe("aiService", () => {
       }),
     );
     // Check if standards were added via post-processing
-    expect(violations[0].regulatoryStandards).toContain("STRUCTURAL GAPS & SEALING");
+    expect(violations[0].regulatoryStandards).toContain(
+      "STRUCTURAL GAPS & SEALING",
+    );
   });
 
   it("should filter out non-Article 11 codes", async () => {
     const reportText = "Found state code violation: HSC 17920.";
 
-    mockMessagesCreate.mockResolvedValue({
+    mockInvoke.mockResolvedValue({
       id: "msg_456",
       type: "message",
       role: "assistant",
@@ -74,9 +79,10 @@ describe("aiService", () => {
 
   describe("analyzePacketCompliance", () => {
     it("should return compliance result from AI response", async () => {
-      const draftText = "Director Hearing Packet\nCover Page: Case #123\nNotice of Violation";
+      const draftText =
+        "Director Hearing Packet\nCover Page: Case #123\nNotice of Violation";
 
-      mockMessagesCreate.mockResolvedValue({
+      mockInvoke.mockResolvedValue({
         id: "msg_compliance_123",
         type: "message",
         role: "assistant",
@@ -109,7 +115,10 @@ describe("aiService", () => {
         usage: { input_tokens: 100, output_tokens: 200 },
       } as any);
 
-      const result = await aiService.analyzePacketCompliance(draftText, "draft_packet.pdf");
+      const result = await aiService.analyzePacketCompliance(
+        draftText,
+        "draft_packet.pdf",
+      );
 
       expect(result.isCompliant).toBe(false);
       expect(result.score).toBe(75);
@@ -129,7 +138,7 @@ describe("aiService", () => {
         Exhibit E: Notice of Hearing, Notice of Violation, Proof of Service
       `;
 
-      mockMessagesCreate.mockResolvedValue({
+      mockInvoke.mockResolvedValue({
         id: "msg_compliance_456",
         type: "message",
         role: "assistant",
@@ -172,14 +181,19 @@ describe("aiService", () => {
     });
 
     it("should handle API errors gracefully", async () => {
-      mockMessagesCreate.mockRejectedValue(new Error("API Error"));
+      mockInvoke.mockRejectedValue(new Error("API Error"));
 
-      const result = await aiService.analyzePacketCompliance("test content", "test.pdf");
+      const result = await aiService.analyzePacketCompliance(
+        "test content",
+        "test.pdf",
+      );
 
       expect(result.isCompliant).toBe(false);
       expect(result.score).toBe(0);
       expect(result.summary).toBe("Failed to analyze document");
-      expect(result.recommendations).toContain("Please try again or manually verify compliance");
+      expect(result.recommendations).toContain(
+        "Please try again or manually verify compliance",
+      );
     });
   });
 });
@@ -195,7 +209,7 @@ describe("generateCorrectedPacket", () => {
       recommendations: ["Fix the cover page"],
     };
 
-    mockMessagesCreate.mockResolvedValue({
+    mockInvoke.mockResolvedValue({
       id: "msg_789",
       type: "message",
       role: "assistant",
@@ -211,7 +225,10 @@ describe("generateCorrectedPacket", () => {
       usage: { input_tokens: 10, output_tokens: 20 },
     } as any);
 
-    const result = await aiService.generateCorrectedPacket("original text", mockResult);
+    const result = await aiService.generateCorrectedPacket(
+      "original text",
+      mockResult,
+    );
     expect(result).toBe("This is the corrected packet text.");
   });
 });
